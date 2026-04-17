@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="auth-mcp — OpenAPI to MCP tools, automatically" width="100%"/>
+</p>
+
 # auth-mcp
 
-An **OpenAPI-driven MCP server** that exposes the [`auth-engine`](https://github.com/<your-org>/auth-engine) backend as tools for AI assistants (Claude Desktop, Cursor, Claude Code, VS Code).
+An **OpenAPI-driven MCP server** that exposes the [`auth-engine`](https://github.com/SC0RED/auth-engine) backend as tools for AI assistants (Claude Desktop, Cursor, Claude Code, VS Code).
 
 **What this means in practice:** you can ask Claude things like *"Onboard a new hospital tenant with admin@acme.dev"* or *"Log in as that tenant admin and try to create a facility as a viewer"* — and Claude will call the right API endpoints automatically.
 
@@ -30,7 +34,7 @@ Result: **74 MCP tools** covering login, user management, RBAC, onboarding, and 
 
 ```bash
 # Clone and set up auth-engine (one-time)
-git clone <auth-engine-repo-url>
+git clone https://github.com/SC0RED/auth-engine.git
 cd auth-engine
 uv sync --dev
 make bootstrap        # Starts Docker DB, runs migrations, seeds admin
@@ -47,7 +51,7 @@ Seeded admin credentials (printed by `make bootstrap`):
 
 ```bash
 # Clone this repo
-git clone <this-repo-url>
+git clone https://github.com/SC0RED/auth-mcp.git
 cd auth-mcp
 uv sync --dev
 
