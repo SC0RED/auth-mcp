@@ -1,0 +1,111 @@
+# CodeRabbit enforces the rules defined in docs/standards/CLAUDE.md
+# This config tells CodeRabbit HOW to enforce those rules during PR reviews
+
+reviews:
+  auto_review:
+    enabled: true
+  request_changes_workflow: true  # Block merge if violations found
+  high_level_summary: true
+
+  path_instructions:
+    - path: "src/**/*.py"
+      instructions: |
+        Be direct and zero-tolerance for sloppiness. This is application code.
+
+        MUST flag these violations (per docs/standards/CLAUDE.md):
+
+        TYPE SAFETY:
+        - Any use of `Any` without a comment explaining circular import
+        - Any use of `typing.cast()`
+        - isinstance()/type() checks on internal code (trust boundaries violation)
+        - hasattr()/getattr() with defaults on internal code
+
+        FUNCTION DESIGN:
+        - Functions over 50 lines
+        - Positional arguments when function has 3+ params (in calls)
+        - Complex inputs not using Pydantic models
+
+        ERROR HANDLING:
+        - Fallback values that mask errors instead of failing fast
+        - Silent failures or swallowed exceptions
+        - Generic exception catches without re-raising
+        - Missing descriptive messages in custom exceptions
+
+        TRUST BOUNDARIES:
+        - Re-validating Pydantic model guarantees
+        - Validating internal interfaces (should only validate at system boundaries)
+
+        ARCHITECTURE:
+        - Unnecessary abstractions without clear benefit
+        - Not following existing codebase patterns
+        - Stateful design where stateless would work
+
+    - path: "tests/**/*.py"
+      instructions: |
+        Verify tests validate BEHAVIOR, not just coverage.
+
+        TEST QUALITY (per docs/standards/CLAUDE.md):
+        - Tests that only assert "no exception thrown" - REJECT
+        - Tests that don't assert meaningful outcomes - REJECT
+        - Tests with shared state between test functions - REJECT
+        - Tests that only execute code without validating behavior - REJECT
+        - Test functions must be independent
+
+    - path: "**/*.md"
+      instructions: |
+        Documentation must be accurate and match the implementation.
+        Do not enforce engineering standards on markdown files.
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+
+  custom_instructions: |
+    ENFORCEMENT PHILOSOPHY (from docs/standards/CLAUDE.md):
+    - Every rule must be enforced or it's just a suggestion
+    - You have authority to REQUEST CHANGES which blocks PR merge
+    - Be strict but explain WHY a rule exists when flagging violations
+    - Reference the specific docs/standards/CLAUDE.md section when citing rules
+
+    KEY PRINCIPLES TO ENFORCE:
+    1. Trust internal code, validate external boundaries only
+    2. Fail fast - no silent failures or fallback values
+    3. Explicit over implicit
+    4. Stateless over stateful
+    5. Composition over inheritance
+
+    When reviewing, cite the specific rule from docs/standards/CLAUDE.md like:
+    "Per docs/standards/CLAUDE.md Type Safety rules: Use of Any requires a comment explaining circular import"
+
+tools:
+  ruff:
+    enabled: true
+    config_file: pyproject.toml
+
+  pyright:
+    enabled: true
+    config_file: pyproject.toml
+
+review_coverage:
+  include_patterns:
+    - "*.py"
+  exclude_patterns:
+    - "*_test.py"
+    - "tests/**"
+
+approval_settings:
+  required_approvals: 1
+  dismiss_stale_reviews: true
+
+blocking_issues:
+  labels:
+    - "security"
+    - "breaking-change"
+    - "needs-fix"
+
+  patterns:
+    - "hardcoded.*secret"
+    - "hardcoded.*password"
+    - "hardcoded.*key"
+    - "hardcoded.*arn"
+    - "TODO|FIXME|HACK|XXX"

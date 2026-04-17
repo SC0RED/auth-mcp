@@ -1,0 +1,23 @@
+# CODEOWNERS for SignalField MCP Server
+# These owners will be requested for review when someone opens a pull request.
+
+# Default owners for everything in the repo
+*                       @SignalField/engineering
+
+# CI/CD and scripts require platform team review
+/.github/workflows/     @SignalField/platform
+/scripts/               @SignalField/platform
+
+# Core application code
+/src/                   @SignalField/backend
+
+# Tests can be reviewed by any engineer
+/tests/                 @SignalField/engineering
+
+# Documentation
+*.md                    @SignalField/engineering
+
+# Configuration files require lead approval
+pyproject.toml         @SignalField/leads
+.coderabbit.yaml      @SignalField/leads
+Makefile              @SignalField/leads
