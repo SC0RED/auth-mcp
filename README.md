@@ -1,6 +1,10 @@
 # auth-mcp
 
-An OpenAPI-driven MCP server that connects AI tools (Claude Desktop, Cursor, Claude Code, VS Code) to the [`auth-engine`](../auth-engine) backend. Auto-generates MCP tools from the backend's OpenAPI spec — **74 tools** with zero manual definitions.
+An **OpenAPI-driven MCP server** that exposes the [`auth-engine`](https://github.com/<your-org>/auth-engine) backend as tools for AI assistants (Claude Desktop, Cursor, Claude Code, VS Code).
+
+**What this means in practice:** you can ask Claude things like *"Onboard a new hospital tenant with admin@acme.dev"* or *"Log in as that tenant admin and try to create a facility as a viewer"* — and Claude will call the right API endpoints automatically.
+
+> **New to MCP?** The [Model Context Protocol](https://modelcontextprotocol.io) lets AI assistants call tools running on your local machine. This server bridges any OpenAPI-documented backend to AI assistants with zero manual tool definitions — it reads the spec and generates tools on the fly.
 
 ## How It Works
 
@@ -9,46 +13,62 @@ AI Tool (Claude/Cursor)  ──►  auth-mcp  ──►  auth-engine API
     (MCP protocol)           (stdio)         (HTTP + JWT)
 ```
 
-1. On startup, authenticates with the backend via `POST /auth/login`
+1. On startup, authenticates with auth-engine via `POST /auth/login`
 2. Fetches the OpenAPI spec from `GET /openapi.json`
 3. Generates one MCP tool per endpoint, with input schemas derived from the spec
-4. Exposes them over stdio for any MCP-compatible AI tool
+4. Exposes the tools over stdio to any MCP-compatible AI tool
+
+Result: **74 MCP tools** covering login, user management, RBAC, onboarding, and audit — without writing any tool definitions by hand.
+
+---
 
 ## Quick Start
 
-### Option A: Against a local backend (no AWS, fully offline)
+### Option A: Against a local auth-engine (no AWS, fully offline)
+
+**Step 1 — Start auth-engine** (in a separate terminal):
 
 ```bash
-# 1. Bootstrap and start auth-engine (separate terminal)
-cd /path/to/auth-engine
+# Clone and set up auth-engine (one-time)
+git clone <auth-engine-repo-url>
+cd auth-engine
 uv sync --dev
 make bootstrap        # Starts Docker DB, runs migrations, seeds admin
-make dev-local        # API runs at http://localhost:8100
 
-# Default admin credentials from the seed:
-#   email:    admin@local.dev
-#   password: admin123!
+# Start the server
+make dev-local        # API at http://localhost:8100
+```
 
-# 2. Configure the MCP server
-cd /path/to/auth-mcp
+Seeded admin credentials (printed by `make bootstrap`):
+- Email: `admin@local.dev`
+- Password: `admin123!`
+
+**Step 2 — Set up auth-mcp:**
+
+```bash
+# Clone this repo
+git clone <this-repo-url>
+cd auth-mcp
 uv sync --dev
+
+# Create .env pointing at the local backend
 cat > .env <<EOF
 APP_API_URL=http://localhost:8100
 APP_USERNAME=admin@local.dev
 APP_PASSWORD=admin123!
 EOF
 
-# 3. Run standalone to verify
+# Smoke test (should start silently on stdio — Ctrl+C to stop)
 uv run auth-mcp
-# Should start cleanly on stdio — Ctrl+C to stop
 ```
 
-### Option B: Against a deployed AWS backend
+### Option B: Against a deployed AWS auth-engine
 
 ```bash
-cd /path/to/auth-mcp
+cd auth-mcp
+uv sync --dev
 cp .env.example .env
-# Edit .env with your deployed endpoint:
+# Edit .env:
 #   APP_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com/development
 #   APP_USERNAME=<your-admin-email>
 #   APP_PASSWORD=<your-admin-password>
@@ -56,18 +76,20 @@ cp .env.example .env
 uv run auth-mcp
 ```
 
+---
+
 ## Connecting from AI Tools
 
 ### Claude Code (CLI)
 
-Add to `.mcp.json` in any project directory (this repo includes one at root):
+Create or edit `.mcp.json` in any project directory (this repo includes one at the root):
 
 ```json
 {
   "mcpServers": {
     "auth": {
       "command": "uv",
-      "args": ["--directory", "/path/to/auth-mcp", "run", "auth-mcp"],
+      "args": ["--directory", "/absolute/path/to/auth-mcp", "run", "auth-mcp"],
       "env": {
         "APP_API_URL": "http://localhost:8100",
         "APP_USERNAME": "admin@local.dev",
@@ -89,7 +111,7 @@ Add to `~/.claude/claude_desktop_config.json`:
   "mcpServers": {
     "auth": {
       "command": "uv",
-      "args": ["--directory", "/path/to/auth-mcp", "run", "auth-mcp"],
+      "args": ["--directory", "/absolute/path/to/auth-mcp", "run", "auth-mcp"],
       "env": {
         "APP_API_URL": "http://localhost:8100",
         "APP_USERNAME": "admin@local.dev",
@@ -111,7 +133,7 @@ Add to `.cursor/mcp.json` in your project:
   "mcpServers": {
     "auth": {
       "command": "uv",
-      "args": ["--directory", "/path/to/auth-mcp", "run", "auth-mcp"],
+      "args": ["--directory", "/absolute/path/to/auth-mcp", "run", "auth-mcp"],
       "env": {
         "APP_API_URL": "http://localhost:8100",
         "APP_USERNAME": "admin@local.dev",
@@ -122,65 +144,73 @@ Add to `.cursor/mcp.json` in your project:
 }
 ```
 
+---
+
 ## Example Workflows
 
-Once connected, you can use natural language. Claude will invoke the right tools automatically.
+Once connected, use natural language. The AI picks the right tools and parameters.
 
 ### Onboard a new tenant
 
-> "Onboard a new tenant called Acme Healthcare. It's a hospital in Chicago, IL 60601.  Admin is admin@acme-health.dev (Acme Admin)."
+> "Onboard a new tenant called Acme Healthcare. It's a hospital in Chicago, IL 60601. Admin is admin@acme-health.dev (Acme Admin)."
 
-Claude calls `mcp__auth__onboard_tenant` which creates the org, facility, default roles (TENANT_ADMIN, VIEWER), and the admin user.
+The AI calls `mcp__auth__onboard_tenant`, which creates the organization, a facility, default roles (TENANT_ADMIN, VIEWER), and the admin user.
 
 ### List all tenants
 
 > "Show me all tenants."
 
-Claude calls `mcp__auth__list_organizations`.
+The AI calls `mcp__auth__list_organizations` and formats the results.
 
-### List users in a specific tenant
+### Drill into a specific tenant
 
 > "List all users in Acme Healthcare."
+> "What roles exist, and what permissions do they have?"
 
-Claude calls `mcp__auth__internal_list_users` with the org_id filter.
+The AI calls `mcp__auth__internal_list_users` (filtered by org) and `mcp__auth__internal_list_roles` respectively.
 
-### Test RBAC — log in as a viewer and try to create a facility
+### Test RBAC end-to-end
 
-> "Log in as viewer@acme-health.dev (password: AcmeViewer123!) and try to create a new facility."
+> "Create a viewer user in Acme Healthcare, then log in as that user and try to create a new facility — should fail."
 
-Claude:
-1. Calls `mcp__auth__login_as_user` to get a viewer token
-2. Passes that token as `auth_token` to `mcp__auth__tenant_create_facility`
-3. Reports the 403 "Insufficient permissions: tenant_facilities:create" error
+The AI:
+1. Calls `mcp__auth__tenant_create_user_direct` with the viewer role
+2. Calls `mcp__auth__login_as_user` to get a viewer token
+3. Calls `mcp__auth__tenant_create_facility` with the viewer token as `auth_token`
+4. Reports the `403 Insufficient permissions: tenant_facilities:create` error
 
-### Inspect roles and permissions
+### Bulk operations
 
-> "What roles exist in the database, and what are their permissions?"
+> "Create 3 new facilities in Acme Healthcare: North, South, and West campuses."
 
-Claude calls `mcp__auth__internal_list_roles` and formats the permissions per screen (view/create/edit/delete).
+The AI calls `mcp__auth__tenant_create_facility` three times in parallel.
+
+---
 
 ## How Authentication Works
 
-The MCP server bootstraps as an internal admin using credentials from `.env` or the MCP config. From there:
+The MCP server bootstraps as an **internal admin** using credentials from `.env` or the MCP config. From there:
 
-- **Internal admin tools** (`mcp__auth__internal_*`, `mcp__auth__list_organizations`, etc.) run with the bootstrap credentials by default
-- **Tenant tools** (`mcp__auth__tenant_*`, `mcp__auth__get_my_organization`, etc.) require an `auth_token` parameter
-- Use `mcp__auth__login_as_user` to get a token for a specific user, then pass it via `auth_token` on subsequent calls
+- **Internal admin tools** (`mcp__auth__internal_*`, `mcp__auth__list_organizations`, `mcp__auth__onboard_tenant`, etc.) run with the bootstrap credentials by default.
+- **Tenant tools** (`mcp__auth__tenant_*`, `mcp__auth__get_my_organization`, etc.) require an `auth_token` parameter.
+- Use `mcp__auth__login_as_user` to get a token for a specific tenant user, then pass it via `auth_token` on subsequent calls.
 
-This mirrors the actual RBAC boundary:
-- Internal admins can't access tenant routes (route isolation)
-- Tenant users can't access internal routes
+This mirrors the actual RBAC boundary in auth-engine:
+- Internal admins can't access `/api/v1/*` tenant routes (route isolation)
+- Tenant users can't access `/internal/v1/*` admin routes
 - Passing a tenant token proves the caller's identity to the backend
+
+---
 
 ## Tool Categories
 
-All 74 tools are grouped by resource:
+All 74 tools, grouped by resource:
 
 | Category | Example tools | Scope |
 |----------|---------------|-------|
 | **Auth** | `login`, `logout`, `refresh`, `login_as_user` | Public |
-| **Password** | `change_password`, `forgot_password`, `reset_password` | Auth'd |
-| **MFA** | `setup_mfa`, `verify_mfa` | Auth'd |
+| **Password** | `change_password`, `forgot_password`, `reset_password` | Authenticated |
+| **MFA** | `setup_mfa`, `verify_mfa` | Authenticated |
 | **SSO** | `sso_authorize`, `sso_callback` | Public |
 | **Invitation** | `accept_invitation` | Public |
 | **Tenant org** | `get_my_organization`, `update_my_organization`, `get_management_config` | Tenant |
@@ -195,43 +225,40 @@ All 74 tools are grouped by resource:
 | **Internal facilities** | `internal_list_facilities`, `internal_create_facility` | Internal |
 | **Tenant data** | `get_tenant_organization`, `list_tenant_users`, `list_tenant_audit_logs` | Internal (any tenant) |
 
+---
+
 ## Environment Variables
 
 | Variable | Description | Required |
 |----------|-------------|----------|
-| `APP_API_URL` | Backend API base URL (no trailing slash) | Yes |
+| `APP_API_URL` | Backend API base URL (must start with `http://` or `https://`) | Yes |
 | `APP_USERNAME` | Admin username or email for bootstrap auth | Yes |
 | `APP_PASSWORD` | Admin password | Yes |
-| `APP_ENVIRONMENT` | CloudFormation stack env for auto-discovery | No (default: `development`) |
-| `APP_USER_POOL_ID` | Cognito pool ID for direct Cognito flows | No |
-| `APP_CLIENT_ID` | Cognito app client ID | No |
+| `APP_ENVIRONMENT` | CloudFormation stack env for auto-discovery (Cognito mode only) | No (default: `development`) |
+| `APP_USER_POOL_ID` | Cognito pool ID (Cognito mode only, usually auto-discovered) | No |
+| `APP_CLIENT_ID` | Cognito app client ID (Cognito mode only) | No |
 
-The `.env` file is loaded at startup with `override=True`, so values in `.env` **override** those passed via MCP config. Keep `.env` authoritative or delete it if you only use MCP config.
+> **Important:** The `.env` file is loaded at startup with `override=True`, meaning values in `.env` **take precedence over** values passed via MCP config. If you're changing endpoints, update `.env` too — or delete it and rely entirely on the MCP config.
+
+---
 
 ## Troubleshooting
 
 ### "Failed to reconnect to auth" in Claude Code
 
-Check:
-1. `.env` in auth-mcp doesn't have placeholder values (e.g., `PENDING_DEPLOY`)
-2. `APP_API_URL` starts with `http://` or `https://`
-3. Backend is actually running and reachable
-4. Credentials are valid (try them against `/auth/login` directly with curl)
-
-Verify by running standalone:
-```bash
-cd /path/to/auth-mcp
-uv run auth-mcp
-# Should start silently on stdio. Errors are printed on stderr.
-```
+1. Check `.env` doesn't have placeholder values (`PENDING_DEPLOY`, etc.)
+2. Verify `APP_API_URL` starts with `http://` or `https://`
+3. Confirm the backend is running: `curl $APP_API_URL/`
+4. Test credentials directly: `curl -X POST $APP_API_URL/auth/login -H "Content-Type: application/json" -d '{"username":"...","password":"..."}'`
+5. Run standalone to see stderr: `uv run auth-mcp`
 
 ### "Request URL is missing an 'http://' or 'https://' protocol"
 
-The `.env` file has a non-URL value like `PENDING_DEPLOY`. Fix `APP_API_URL` in `.env`.
+Your `.env` has a non-URL `APP_API_URL`. Common cause: a placeholder from an earlier setup step.
 
-### Empty `access_token` from `login_as_user`
+### Empty `access_token` from `login_as_user` (Cognito mode only)
 
-The user has a Cognito challenge pending (force password change or MFA). Set a permanent password:
+The user has a pending Cognito challenge (force password change or MFA enrollment). Set a permanent password via the AWS CLI:
 
 ```bash
 aws cognito-idp admin-set-user-password \
@@ -242,12 +269,23 @@ aws cognito-idp admin-set-user-password \
   --region <region>
 ```
 
+> This issue doesn't apply to local mode — `LocalAuthProvider` handles password hashing directly without challenges.
+
+### Tool calls return `401 Unauthorized`
+
+The bootstrap credentials aren't valid, or the user exists in Cognito but not in the database (Cognito mode). Log in via curl first to isolate the issue.
+
+---
+
 ## Testing
 
 ```bash
 uv sync --dev
 uv run python -m pytest tests/ -q
+# → 45 tests pass
 ```
+
+---
 
 ## Project Structure
 
@@ -262,3 +300,9 @@ tests/                 Unit tests (45 tests)
 .mcp.json              Ready-to-use MCP config for Claude Code
 .env.example           Template for local credentials
 ```
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
