@@ -16,31 +16,29 @@ AI Tool (Claude/Cursor)  ──►  auth-mcp  ──►  auth-engine API
 
 ## Quick Start
 
-### Option A: Against a local backend
+### Option A: Against a local backend (no AWS, fully offline)
 
 ```bash
-# 1. Start auth-engine backend (separate terminal)
+# 1. Bootstrap and start auth-engine (separate terminal)
 cd /path/to/auth-engine
-docker compose up -d
-make migrate
-AUTH_PROVIDER=local make dev
-# → http://localhost:8000
-
-# 2. Seed an admin user (one-time)
-cd /path/to/auth-engine
-DATABASE_URL="postgresql+asyncpg://srilakshmi@localhost:5432/app" \
-  uv run python scripts/seed_local.py
-
-# 3. Configure the MCP server
-cd /path/to/auth-mcp
-cp .env.example .env
-# Edit .env with the seed output:
-#   APP_API_URL=http://localhost:8000
-#   APP_USERNAME=admin@local.dev
-#   APP_PASSWORD=admin123!
-
-# 4. Run standalone to verify
 uv sync --dev
+make bootstrap        # Starts Docker DB, runs migrations, seeds admin
+make dev-local        # API runs at http://localhost:8100
+
+# Default admin credentials from the seed:
+#   email:    admin@local.dev
+#   password: admin123!
+
+# 2. Configure the MCP server
+cd /path/to/auth-mcp
+uv sync --dev
+cat > .env <<EOF
+APP_API_URL=http://localhost:8100
+APP_USERNAME=admin@local.dev
+APP_PASSWORD=admin123!
+EOF
+
+# 3. Run standalone to verify
 uv run auth-mcp
 # Should start cleanly on stdio — Ctrl+C to stop
 ```
@@ -71,7 +69,7 @@ Add to `.mcp.json` in any project directory (this repo includes one at root):
       "command": "uv",
       "args": ["--directory", "/path/to/auth-mcp", "run", "auth-mcp"],
       "env": {
-        "APP_API_URL": "http://localhost:8000",
+        "APP_API_URL": "http://localhost:8100",
         "APP_USERNAME": "admin@local.dev",
         "APP_PASSWORD": "admin123!"
       }
@@ -93,7 +91,7 @@ Add to `~/.claude/claude_desktop_config.json`:
       "command": "uv",
       "args": ["--directory", "/path/to/auth-mcp", "run", "auth-mcp"],
       "env": {
-        "APP_API_URL": "http://localhost:8000",
+        "APP_API_URL": "http://localhost:8100",
         "APP_USERNAME": "admin@local.dev",
         "APP_PASSWORD": "admin123!"
       }
@@ -115,7 +113,7 @@ Add to `.cursor/mcp.json` in your project:
       "command": "uv",
       "args": ["--directory", "/path/to/auth-mcp", "run", "auth-mcp"],
       "env": {
-        "APP_API_URL": "http://localhost:8000",
+        "APP_API_URL": "http://localhost:8100",
         "APP_USERNAME": "admin@local.dev",
         "APP_PASSWORD": "admin123!"
       }
