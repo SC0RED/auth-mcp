@@ -4,9 +4,9 @@
       "command": "uv",
       "args": ["--directory", ".", "run", "auth-mcp"],
       "env": {
-        "APP_API_URL": "http://localhost:8000",
-        "APP_USERNAME": "admin@example.com",
-        "APP_PASSWORD": "change-me"
+        "APP_API_URL": "https://9ot82x32xl.execute-api.us-east-2.amazonaws.com/development",
+        "APP_USERNAME": "sysadmin@auth-engine.dev",
+        "APP_PASSWORD": "SysAdmin123!"
       }
     }
   }
